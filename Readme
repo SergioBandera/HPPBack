@@ -1,0 +1,5 @@
+Para poder utilizar la BBDD tenemos que instalar mongoDB Compass
+Despues descargamos MongoDB shell, vamos a la carpeta de mongoDB en C,
+y dentro de la carpeta bin, pegamos el mongo db shell, la carpeta bin
+Despues vamos a editar variables de entorno, y en path añadimos la ruta
+C:\Program Files\MongoDB\Server\7.0\bin
