@@ -57,7 +57,11 @@ const addNew = async (req, res = response) => {
       });
     }
     const newFamily = await Family.create(req.body);
-    res.status(201).json(newFamily);
+    return res.status(201).json({
+      ok: true,
+      msg: "Registro añadido con éxito",
+      data: newFamily,
+    });
   } catch (error) {
     console.log("Ha habido un error");
   }
