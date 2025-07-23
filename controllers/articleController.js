@@ -22,7 +22,7 @@ const validateArticle = [
 
 const getAll = async (req, res = response) => {
   try {
-    const articlesList = await Articles.find();
+    const articlesList = await Article.find();
     if (articlesList) {
       return res.json({
         ok: true,
@@ -41,7 +41,7 @@ const getAll = async (req, res = response) => {
 
 const getOne = async (req, res = response) => {
   try {
-    const articlesList = await Articles.findOne({ id });
+    const articlesList = await Article.findOne({ id });
     if (articlesList) {
       return res.json({
         ok: true,

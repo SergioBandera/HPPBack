@@ -1,6 +1,6 @@
 const { Schema, model } = require("mongoose");
 
-const ArticleSchema = Schema({
+const ArticlesSchema = Schema({
   code: {
     type: String,
     required: true,
@@ -18,7 +18,7 @@ const ArticleSchema = Schema({
     required: true,
   },
   stock: {
-    type: Number,
+    type: Schema.Types.Mixed,
   },
   minStock: {
     type: Number,
@@ -45,4 +45,4 @@ const ArticleSchema = Schema({
   },
 });
 
-module.exports = model("Article", ArticleSchema);
+module.exports = model("Articles", ArticlesSchema);
