@@ -3,3 +3,135 @@ Despues descargamos MongoDB shell, vamos a la carpeta de mongoDB en C,
 y dentro de la carpeta bin, pegamos el mongo db shell, la carpeta bin
 Despues vamos a editar variables de entorno, y en path añadimos la ruta
 C:\Program Files\MongoDB\Server\7.0\bin
+
+## VeriFactu (solo pruebas)
+
+La API permite emitir una factura ordinaria española (F1), guardar el registro
+de alta VeriFactu con encadenamiento SHA-256, remitirlo al servicio SOAP de
+pruebas de AEAT y descargar un PDF de prueba con QR. Los PDFs incluyen la marca
+**PRUEBA - SIN VALIDEZ FISCAL**. No existe configuración ni fallback de envío a
+producción.
+
+Esta primera versión solo cubre facturas F1 con IVA sujeto no exento (régimen
+01). No cubre facturas simplificadas, rectificativas, operaciones exentas/no
+sujetas, IGIC/IPSI, otros regímenes ni SII. Un rechazo de AEAT queda registrado
+y bloquea nuevas emisiones hasta resolverlo; no se modifica ni se elimina el
+registro rechazado. No debe usarse para facturación real ni considerarse una
+certificación del SIF. Confirmar aplicabilidad, declaraciones responsables y
+requisitos fiscales con un asesor antes de cualquier uso de producción.
+
+### Configuración
+
+Añade estas variables al `.env` local (no compartas ni subas el `.env` ni el
+certificado PFX). El valor de `VERIFACTU_CERT_PFX_PATH` debe apuntar a un
+certificado de pruebas autorizado por AEAT:
+
+```env
+VERIFACTU_ENV=test
+VERIFACTU_API_KEY=usa-un-secreto-aleatorio-de-al-menos-32-caracteres
+VERIFACTU_CERT_PFX_PATH=C:\ruta\privada\certificado-pruebas.pfx
+VERIFACTU_CERT_PFX_PASSWORD=contraseña-del-certificado
+VERIFACTU_ISSUER_NAME=RAZON SOCIAL EMISORA
+VERIFACTU_ISSUER_NIF=12345678Z
+VERIFACTU_ISSUER_ADDRESS=DIRECCION_FISCAL_EMISOR
+VERIFACTU_SYSTEM_DEVELOPER_NAME=RAZON SOCIAL DESARROLLADOR SIF
+VERIFACTU_SYSTEM_NIF=12345678Z
+VERIFACTU_SYSTEM_NAME=HPPBack
+VERIFACTU_SYSTEM_ID=1
+VERIFACTU_SYSTEM_VERSION=1.0.0
+VERIFACTU_INSTALLATION_ID=identificador-unico-de-instalacion
+```
+
+Los NIF, razón social, identificador del sistema y número de instalación deben
+corresponder a los datos reales del obligado/desarrollador y a la configuración
+declarada del SIF. No uses valores de ejemplo para enviar a AEAT. El certificado
+debe estar autorizado para el obligado o su representante.
+
+### API
+
+Todas las rutas requieren el encabezado `x-verifactu-api-key`. No expongas esta
+clave al frontend público; las llamadas deben pasar por un servidor de
+confianza.
+
+- `POST /invoices`: crea el registro, lo encadena y lo envía a AEAT pruebas.
+- `GET /invoices`: lista las últimas 100 facturas.
+- `GET /invoices/:id`: consulta el estado y la huella.
+- `GET /invoices/:id/pdf`: descarga el PDF de prueba.
+- `POST /invoices/:id/retry`: reenvía sin alterar el mismo registro cuando el
+  resultado anterior quedó pendiente por un error de transporte.
+
+Ejemplo de cuerpo para `POST /invoices`:
+
+```json
+{
+  "invoiceType": "F1",
+  "number": "TEST-2026-0001",
+  "issueDate": "2026-12-07",
+  "description": "Venta de prueba",
+  "customer": {
+    "name": "CLIENTE DE PRUEBA",
+    "nif": "12345678Z",
+    "address": "DIRECCION_CLIENTE"
+  },
+  "lines": [
+    {
+      "description": "Artículo de prueba",
+      "quantity": 1,
+      "unitPrice": 100,
+      "vatRate": 21
+    }
+  ]
+}
+```
+
+`issueDate` se recibe como `YYYY-MM-DD`; importes como números decimales. Los
+`unitPrice` de cada línea es el precio antes de impuestos; los totales se
+calculan a partir de las líneas. El resultado devuelve el estado de AEAT, la
+huella, la URL de QR y el enlace del PDF. Antes del primer envío real al servidor
+de pruebas se necesitan los datos fiscales y un certificado de pruebas válido;
+las pruebas automatizadas no contactan con AEAT. El ejemplo NIF es ficticio:
+reemplázalo por un NIF válido que corresponda al titular y al certificado. El
+tipo impositivo debe ser el legalmente aplicable; esta API calcula el importe,
+pero no determina el tratamiento fiscal de la operación.
+
+### Envío desde el frontend local
+
+El proyecto HppSolutions incluye un proxy de desarrollo de Vite para enviar las
+peticiones del formulario local a esta API. En el `.env` ignorado de HPPBack y
+en el `.env.local` ignorado de HppSolutions, configura la misma API key; no la
+incluyas en código React ni en una variable `VITE_*`, porque esas variables se
+publican en el JavaScript del navegador.
+
+Contenido necesario para `HppSolutions/.env.local`:
+
+```env
+VERIFACTU_BACKEND_URL=http://localhost:3001
+VERIFACTU_API_KEY=la-misma-clave-local-configurada-en-HPPBack
+```
+
+El `VERIFACTU_BACKEND_URL` debe usar el puerto HTTP indicado por `PORT` en
+HPPBack, que debe ser distinto del puerto de MongoDB y del puerto 3000 de Vite.
+La configuración del proxy solo admite un destino HTTP de loopback local.
+
+1. Inicia MongoDB y HPPBack con `VERIFACTU_ENV=test`, el PFX autorizado y los
+   datos de emisor/SIF completos. Inicia HppSolutions con `npm run dev`.
+2. En la pantalla Inicio, completa el formulario VeriFactu con un número único
+   y datos válidos de cliente/factura; confirma el envío explícitamente.
+3. La prueba limpia requiere `submission.status=accepted` y que todas las
+   líneas de AEAT tengan estado `Correcto`. `accepted_with_errors` no es una
+   aceptación limpia aunque la API HTTP responda con `ok: true`.
+4. Comprueba el CSV si AEAT lo devuelve, la consulta de la factura guardada,
+   el PDF con QR y el enlace de validación QR de pruebas.
+
+No despliegues el proxy ni su archivo `.env.local`. La API no permite emitir otra
+factura mientras haya un envío pendiente o rechazado; no vuelvas a enviar una
+factura rechazada como si fuera una corrección.
+
+### Referencias oficiales
+
+- [Información técnica VeriFactu y portal de pruebas externas](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/informacion-tecnica.html)
+- [WSDL de los servicios web AEAT](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/informacion-tecnica/wsdl-servicios-web.html)
+- [Diseño de registros de facturación](https://www.agenciatributaria.es/AEAT.desarrolladores/Desarrolladores/_menu_/Documentacion/Sistemas_Informaticos_de_Facturacion_y_Sistemas_VERI_FACTU/Documento_Diseno_de_registro_de_facturacion/Documento_Diseno_de_registro_de_facturacion.html)
+- [Algoritmo de huella SHA-256](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/informacion-tecnica/algoritmo-calculo-codificacion-huella-hash.html)
+- [Características oficiales del QR](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/informacion-tecnica/caracteristicas-qr-especificaciones-servicio-cotejo-factura.html)
+- [Preguntas frecuentes y normativa aplicable](https://sede.agenciatributaria.gob.es/Sede/iva/sistemas-informaticos-facturacion-verifactu/preguntas-frecuentes.html)

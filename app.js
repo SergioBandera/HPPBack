@@ -17,6 +17,7 @@ app.use(express.json());
 
 app.use("/articles", require("./routes/articles"));
 app.use("/families", require("./routes/families"));
+app.use("/invoices", require("./routes/invoices"));
 
 app.listen(port, () => {
   console.log(`http://localhost:${port}`);
